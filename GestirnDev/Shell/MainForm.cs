@@ -147,7 +147,7 @@ internal sealed partial class MainForm : Form
         fade.To(1f, 240);
         fade.Finished += () => Opacity = 1.0;
         if (active != null) active.Editor.Focus();
-        CheckCompiler();
+        CheckBundledCompiler();
         ScheduleUpdateCheck();
     }
 
@@ -978,7 +978,7 @@ internal sealed partial class MainForm : Form
         string ver = compiler != null ? Toolchain.Version(compiler) : "";
         string std = settings.Standard == "auto" ? (compiler != null ? Toolchain.DefaultStandard(compiler) : "c++14") : settings.Standard;
         status.Set("std", std.ToUpperInvariant().Replace("C++", "C++"), null, Theme.TextDim);
-        status.Set("compiler", compiler != null ? "GCC " + ver : L.T("No compiler", "未找到编译器"), compiler != null ? "build" : "warning", compiler != null ? Theme.TextDim : Theme.Gold);
+        status.Set("compiler", compiler != null ? "GCC " + ver : L.T("Compiler missing · click to repair", "编译器缺失 · 点击修复"), compiler != null ? "build" : "warning", compiler != null ? Theme.TextDim : Theme.Red);
         if (project != null) status.Set("project", project.Name, "project", Theme.Lime, false);
         else status.Remove("project");
         UpdateProblemsStatus();

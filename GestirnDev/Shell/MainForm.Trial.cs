@@ -62,7 +62,7 @@ internal sealed partial class MainForm
             return;
         }
         string compiler = Toolchain.FindCompiler(settings.CompilerPath);
-        if (compiler == null) { CheckCompiler(); OpenSettings(); return; }
+        if (compiler == null) { RepairCompiler(); return; }
 
         if (settings.AutoSave && !settings.TrialNoticeHidden)
         {

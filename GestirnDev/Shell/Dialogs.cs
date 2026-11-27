@@ -206,6 +206,7 @@ internal sealed class SettingsDialog : DarkDialog
 
         // ---- Compiler
         Page("compiler", "build", L.T("Compiler", "编译器"), L.T("Which g++ builds your code and with which options.", "用哪个 g++、以什么选项编译。"));
+        BundleRow();
         Text2(L.T("g++ path", "g++ 路径"), settings.CompilerPath, L.T("Leave empty to detect automatically", "留空则自动检测"), v => settings.CompilerPath = v, true);
         Choice(L.T("C++ standard", "C++ 标准"), new[] { L.T("Auto (newest supported)", "自动（编译器支持的最新）"), "C++11", "C++14", "C++17", "C++20" },
             new[] { "auto", "c++11", "c++14", "c++17", "c++20" }, settings.Standard, v => settings.Standard = v);
@@ -426,6 +427,30 @@ internal sealed class SettingsDialog : DarkDialog
                 desc.Text = result.Length > 90 ? result.Substring(0, 90) + "…" : result;
                 desc.ForeColor = ok ? Theme.Lime : Theme.Red;
             }
+        };
+    }
+
+    // The state of the compiler that ships with the program, with a button that checks and repairs it.
+    private void BundleRow()
+    {
+        var button = new PixelButton { Glyph = "refresh", Text = L.T("Check & repair", "检查并修复"), Kind = ButtonKind.Secondary, Radius = 8, Height = Ui.D(30) };
+        button.Width = button.PreferredWidth();
+        int top = y;
+        Row(L.T("Built-in compiler", "内置编译器"), L.T("Checking…", "正在检查…"), button, button.Width);
+        var desc = body.Controls.OfType<Label>().LastOrDefault(l => l.Top == top + Ui.D(30));
+        Action refresh = async () =>
+        {
+            int missing = await System.Threading.Tasks.Task.Run(() => CompilerBundle.Missing().Count);
+            if (desc == null || desc.IsDisposed) return;
+            if (!CompilerBundle.Expected) { desc.Text = L.T("This package has none. The button can add it.", "当前版本没有附带，可点右侧按钮装上。"); desc.ForeColor = Theme.Muted; }
+            else if (missing > 0) { desc.Text = string.Format(L.T("{0} file(s) missing or changed.", "缺失或被改动 {0} 个文件。"), missing); desc.ForeColor = Theme.Red; }
+            else { desc.Text = L.T("Complete. No other software is needed.", "完好，无需安装任何其他软件。"); desc.ForeColor = Theme.Lime; }
+        };
+        Shown += (_, _) => refresh();
+        button.Click += (_, _) =>
+        {
+            using (var dialog = new RepairDialog(CompilerBundle.Missing().Count)) dialog.ShowDialog(this);
+            refresh();
         };
     }
 
