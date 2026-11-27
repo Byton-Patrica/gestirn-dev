@@ -171,7 +171,9 @@ internal static class Updater
 
     // ------------------------------------------------------------------ install
 
-    public static bool BundlesCompiler { get { return File.Exists(Path.Combine(Toolchain.AppDir, "MinGW64", "bin", "g++.exe")); } }
+    // A full install stays full even if its compiler got damaged; the lite package is only for people who
+    // chose it and have a compiler of their own.
+    public static bool BundlesCompiler { get { return CompilerBundle.Expected || Toolchain.FindCompiler("") == null; } }
 
     public static string PackageFor(ReleaseInfo r)
     {

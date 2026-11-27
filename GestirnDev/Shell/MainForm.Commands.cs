@@ -450,14 +450,6 @@ internal sealed partial class MainForm
         };
     }
 
-    private void CheckCompiler()
-    {
-        if (Toolchain.FindCompiler(settings.CompilerPath) != null) return;
-        toasts.Show(L.T("No C/C++ compiler found", "未找到 C/C++ 编译器"),
-            L.T("Install Dev-C++ (its MinGW64 is detected automatically) or MSYS2, or set the g++ path in Settings.", "请安装 Dev-C++（会自动识别其自带的 MinGW64）或 MSYS2，或在设置中指定 g++ 路径。"),
-            ToastKind.Warning, 9000);
-    }
-
     // Decides what F9/F11 builds: the open project if the file belongs to it, otherwise the current file.
     private bool ResolveTarget(out DevProject buildProject, out string source)
     {
@@ -493,8 +485,7 @@ internal sealed partial class MainForm
         string compiler = Toolchain.FindCompiler(settings.CompilerPath);
         if (compiler == null)
         {
-            CheckCompiler();
-            OpenSettings();
+            RepairCompiler();
             return;
         }
         if (gdb != null && gdb.Alive) gdb.Stop();
@@ -559,6 +550,8 @@ internal sealed partial class MainForm
                     first != null ? (first.Headline + (first.Hint != null ? "\n" + first.Hint : "")) : L.T("See the Output panel for details.", "详情见“输出”面板。"), ToastKind.Error, 5000);
                 ShowPanel(result.Diagnostics.Count > 0 ? "problems" : "output");
                 if (first != null && first.File != null && first.Line >= 0 && File.Exists(first.File)) GoToDiagnostic(first);
+                // a failure that names no source line may be the compiler itself: check it
+                if (result.Diagnostics.All(d => d.Line < 0) && CompilerBundle.Expected && !CompilerBundle.Healthy) RepairCompiler();
             }
         }
         catch (Exception ex) when (ex is IOException || ex is InvalidOperationException || ex is Win32Exception || ex is UnauthorizedAccessException)
@@ -897,8 +890,11 @@ internal sealed partial class MainForm
             case "pos": palette.Open(":", L.T("Type a line number", "输入行号")); break;
             case "errors":
             case "warnings": ShowPanel("problems"); break;
-            case "std":
             case "compiler":
+                if (Toolchain.FindCompiler(settings.CompilerPath) == null || (CompilerBundle.Expected && !CompilerBundle.Healthy)) RepairCompiler();
+                else OpenSettings("compiler");
+                break;
+            case "std":
             case "indent": OpenSettings(); break;
             case "project": ShowView("explorer"); ToggleSidebar(true); break;
             case "enc": ChooseEncoding(); break;

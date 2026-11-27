@@ -14,6 +14,8 @@
   <ItemGroup>
     <Reference Include="Microsoft.VisualBasic" />
     <Reference Include="System.Security" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
     <Content Include="GestirnEra-70s.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\Assets\Branding\GestirnEra-70s-256.png" Link="GestirnEra-70s-256.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
