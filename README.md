@@ -11,14 +11,27 @@ Dev-C++ does not need to be installed.
 
 ## Download
 
-**[Gestirn dev 0.61 for Windows (64-bit, includes compiler)](https://github.com/Byton-Patrica/gestirn-dev/releases/download/v0.61/Gestirn-dev-0.61-win64.zip)**
+**[Gestirn dev 0.62 for Windows (64-bit, includes compiler)](https://github.com/Byton-Patrica/gestirn-dev/releases/download/v0.62/Gestirn-dev-0.62-win64.zip)**
 — unzip anywhere and run `Gestirn-dev.exe`. Nothing else to install.
 
-- [Lite package without the compiler](https://github.com/Byton-Patrica/gestirn-dev/releases/download/v0.61/Gestirn-dev-0.61-lite.zip)
+- [Lite package without the compiler](https://github.com/Byton-Patrica/gestirn-dev/releases/download/v0.62/Gestirn-dev-0.62-lite.zip)
   (uses g++ from `PATH`, MSYS2 or an existing Dev-C++).
 - [All releases](https://github.com/Byton-Patrica/gestirn-dev/releases)
 
 The green "Code → Download ZIP" button on GitHub only gives the source code.
+
+## 0.62
+
+- **The built-in compiler checks itself.** At start Gestirn dev compares its MinGW64 folder with the
+  list shipped in the package (`compiler.manifest`). If files are missing or changed it offers to put
+  them back: one click downloads this version's package and restores the compiler, or you can point it at
+  a package file you already have (no internet needed). Settings > Compiler shows the state and has a
+  "Check & repair" button. A full install is never switched to the lite package by an update, even when its
+  compiler is damaged. If the program sits in a folder whose path is too long for Windows, it says so.
+- **Error dictionary, 695 entries**: 21 new rules for mistakes seen in a new batch of 137 test programs
+  (container of references, missing `<fstream>` / `<sstream>`, `const` methods that change members, member
+  `operator` parameter counts, abstract classes, `final`, `0 < a < 5`, `a[1, 2]`, `i = i++ + ++i`, ...).
+  The coverage test now compiles 358 programs and still translates 100% of their errors.
 
 ## 0.61
 

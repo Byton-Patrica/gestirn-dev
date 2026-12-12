@@ -247,3 +247,8 @@ add("w_null_deref", M("    int* p = 0;\n    *p = 1;"))
 add("w_stack_big", M("    int a[100000000];\n    a[0] = 1;"))
 add("w_recursion_inf", H + "int f(int a){ return f(a); }\nint main(){ return f(1); }")
 add("w_infinite_loop", M("    while (1) {}"))
+
+
+from corpus_more import register
+
+register(add, H, M)
