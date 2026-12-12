@@ -12,7 +12,7 @@ namespace GestirnDev
 {
 internal sealed partial class MainForm : Form
 {
-    public const string Version = "0.61";
+    public const string Version = "0.62";
     public static MainForm Instance;
 
     private readonly AppSettings settings;
