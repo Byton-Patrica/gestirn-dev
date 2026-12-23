@@ -12,7 +12,7 @@ namespace GestirnDev
 {
 internal sealed partial class MainForm : Form
 {
-    public const string Version = "0.62";
+    public const string Version = "0.7";
     public static MainForm Instance;
 
     private readonly AppSettings settings;
@@ -169,13 +169,14 @@ internal sealed partial class MainForm : Form
 
         buildBtn = TopButton("build", L.T("Compile", "编译"), L.T("Compile (F9)", "编译 (F9)"), ButtonKind.Secondary, () => Compile(false, false, false));
         runBtn = TopButton("run", L.T("Run", "运行"), L.T("Compile & Run (F11)", "编译并运行 (F11)"), ButtonKind.Primary, () => Compile(true, false, false));
+        var samplesBtn = TopButton("test", null, L.T("Sample testing (Ctrl+T)", "样例测试 (Ctrl+T)"), ButtonKind.Ghost, OpenSampleTests);
         debugBtn = TopButton("debug", null, L.T("Debug (F5)", "调试 (F5)"), ButtonKind.Ghost, DebugStartOrContinue);
         stopBtn = TopButton("stop", null, L.T("Stop (F6)", "停止 (F6)"), ButtonKind.Ghost, () => StopAll());
         // Run is split in two halves: the normal run (saves first) and the trial run (runs the unsaved code).
         runBtn.Sides = ButtonSides.Left;
         trialBtn = TopButton("bolt", L.T("Trial", "试运行"), L.T("Trial run: runs the code as it is in the editor, without saving (Shift+F11)", "试运行：直接运行编辑器里的代码，不保存文件 (Shift+F11)"), ButtonKind.Tint, TrialRun);
         trialBtn.Sides = ButtonSides.Right;
-        actions.AddRange(new[] { buildBtn, runBtn, trialBtn, debugBtn, stopBtn });
+        actions.AddRange(new[] { buildBtn, runBtn, trialBtn, samplesBtn, debugBtn, stopBtn });
         var cont = TopButton("continue", null, L.T("Continue (F5)", "继续 (F5)"), ButtonKind.Ghost, () => DebugStep("continue"));
         var over = TopButton("stepover", null, L.T("Step over (F7)", "单步跳过 (F7)"), ButtonKind.Ghost, () => DebugStep("over"));
         var into = TopButton("stepinto", null, L.T("Step into (F8)", "单步进入 (F8)"), ButtonKind.Ghost, () => DebugStep("into"));

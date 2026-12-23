@@ -11,14 +11,34 @@ Dev-C++ does not need to be installed.
 
 ## Download
 
-**[Gestirn dev 0.62 for Windows (64-bit, includes compiler)](https://github.com/Byton-Patrica/gestirn-dev/releases/download/v0.62/Gestirn-dev-0.62-win64.zip)**
+**[Gestirn dev 0.7 for Windows (64-bit, includes compiler)](https://github.com/Byton-Patrica/gestirn-dev/releases/download/v0.7/Gestirn-dev-0.7-win64.zip)**
 — unzip anywhere and run `Gestirn-dev.exe`. Nothing else to install.
+Windows 10 or newer (64-bit); about 170 MB to download.
 
-- [Lite package without the compiler](https://github.com/Byton-Patrica/gestirn-dev/releases/download/v0.62/Gestirn-dev-0.62-lite.zip)
+- [Lite package without the compiler](https://github.com/Byton-Patrica/gestirn-dev/releases/download/v0.7/Gestirn-dev-0.7-lite.zip)
   (uses g++ from `PATH`, MSYS2 or an existing Dev-C++).
 - [All releases](https://github.com/Byton-Patrica/gestirn-dev/releases)
 
 The green "Code → Download ZIP" button on GitHub only gives the source code.
+
+## 0.7
+
+- **New compiler: GCC 16.2 with gdb 17** (was GCC 4.9.2 from 2014). C++17 is the default, C++20 and
+  C++23 can be chosen in Settings > Compiler. Programs are linked statically, so the `.exe` runs on
+  its own. The debugger now shows the contents of `vector`, `string`, `map` and other containers.
+  Some very old code may need small changes. The new compiler needs Windows 10 or newer, and the
+  download grows to about 170 MB. It is the [mingw-builds](https://github.com/niXman/mingw-builds-binaries)
+  `x86_64-16.2.0-release-posix-seh-ucrt` package, without the Fortran compiler and some unused files.
+  After updating from 0.62 the old compiler folder (`MinGW64`) is left in place; Settings > Compiler
+  can delete it.
+- **Sample testing** (Ctrl+T): paste the input and the expected output of as many cases as you like and
+  run them all with one key. Each case reports passed, differs, crashed or timed out; for a difference
+  you see the line number, what was expected and what your program printed, with those lines marked.
+  Cases are remembered for each program.
+- Error translations updated for the new compiler's messages (coverage test: every error
+  from 358 programs has one).
+- Fixed: projects with resource files (File Editor, MDI Editor templates) failed to build when the
+  project's path contained a space; the "Input Loop" template saved C++ code as a `.c` file.
 
 ## 0.62
 
@@ -158,11 +178,11 @@ The green "Code → Download ZIP" button on GitHub only gives the source code.
 | F5 | Debug / continue |
 | F7 / F8 / Shift+F8 | Step over / into / out |
 | F6 | Stop |
+| Ctrl+T | Sample testing |
 | Ctrl+F5 | Toggle breakpoint (or click left of a line number) |
 
-- The g++ bundled with Dev-C++ (MinGW64) is found automatically, as are g++ on
-  `PATH` and MSYS2. The C++ standard defaults to the newest one the compiler
-  supports.
+- The bundled compiler is used by default; Dev-C++'s MinGW64 is found too, as are g++ on
+  `PATH` and MSYS2. The C++ standard defaults to C++17 (C++14 with old compilers).
 - Programs run in their own console through `GestirnRun.exe`, which shows the
   return value and running time and waits for a key, like Dev-C++'s pauser.
   Common crash codes (access violation, stack overflow, divide by zero) are
@@ -204,7 +224,8 @@ mode), or set `GESTIRN_HOME`.
 Run `build.cmd` (or `build.ps1`). It uses the Roslyn C# compiler from Visual
 Studio Build Tools and writes a ready-to-run folder to `dist\Gestirn-dev`
 containing `Gestirn-dev.exe`, `GestirnRun.exe`, AStyle, the templates and a
-MinGW64 toolchain copied from `-CompilerSource` (default: Dev-C++'s MinGW64).
+MinGW-w64 toolchain copied from `-CompilerSource` (default: `..\toolchain-gcc16\MinGW16`, an
+unpacked mingw-builds GCC package).
 `build.ps1 -Package` also writes the release zips.
 `GestirnDev/GestirnDev.csproj` builds the same sources with the .NET SDK.
 

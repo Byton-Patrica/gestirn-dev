@@ -8,9 +8,9 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("Gestirn dev")]
 [assembly: AssemblyDescription("A modern, lightweight C/C++ IDE built from the Dev-C++ source line")]
 [assembly: AssemblyCopyright("GPL-2.0; based on Bloodshed/Orwell Dev-C++")]
-[assembly: AssemblyVersion("0.62.0.0")]
-[assembly: AssemblyFileVersion("0.62.0.0")]
-[assembly: AssemblyInformationalVersion("0.62")]
+[assembly: AssemblyVersion("0.7.0.0")]
+[assembly: AssemblyFileVersion("0.7.0.0")]
+[assembly: AssemblyInformationalVersion("0.7")]
 
 namespace GestirnDev
 {

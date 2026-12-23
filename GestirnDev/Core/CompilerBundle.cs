@@ -11,7 +11,13 @@ namespace GestirnDev
 // to work on its own, so it checks that toolchain itself and can put it back from a release package.
 internal static class CompilerBundle
 {
-    public static string Folder { get { return Path.Combine(Toolchain.AppDir, "MinGW64"); } }
+    // Named after the compiler generation: an update never mixes new files into an older toolchain.
+    public const string DirName = "MinGW16";
+
+    public static string Folder { get { return Path.Combine(Toolchain.AppDir, DirName); } }
+
+    // Versions up to 0.62 shipped GCC 4.9.2 here; after an update it is left over.
+    public static string OldFolder { get { return Path.Combine(Toolchain.AppDir, "MinGW64"); } }
 
     // Written by build.ps1: one "size|relative path" line per file of the toolchain.
     public static string ManifestPath { get { return Path.Combine(Toolchain.AppDir, "compiler.manifest"); } }
@@ -27,7 +33,7 @@ internal static class CompilerBundle
     // The files without which nothing compiles, links or debugs; used when there is no manifest.
     private static readonly string[] Essentials =
     {
-        "g++.exe", "gcc.exe", "cc1plus.exe", "cc1.exe", "as.exe", "ld.exe", "collect2.exe", "gdb.exe",
+        "g++.exe", "gcc.exe", "cc1plus.exe", "cc1.exe", "as.exe", "ld.exe", "collect2.exe", "gdborig.exe",
         "libstdc++.a", "libmingw32.a", "libkernel32.a", "crt2.o", "iostream",
     };
 
@@ -69,12 +75,12 @@ internal static class CompilerBundle
         get { return Updater.RepoUrl + "/releases/download/v" + MainForm.Version + "/Gestirn-dev-" + MainForm.Version + "-win64.zip"; }
     }
 
-    // The part of a zip entry below its MinGW64 folder, or null when the entry isn't part of the compiler.
+    // The part of a zip entry below its compiler folder, or null when the entry isn't part of the compiler.
     private static string CompilerPart(string entryName)
     {
         var parts = entryName.Replace('\\', '/').Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
         for (int i = 0; i < parts.Length - 1 && i < 2; i++)
-            if (parts[i].Equals("MinGW64", StringComparison.OrdinalIgnoreCase))
+            if (parts[i].Equals(DirName, StringComparison.OrdinalIgnoreCase))
                 return string.Join("\\", parts.Skip(i + 1));
         return null;
     }

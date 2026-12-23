@@ -30,6 +30,7 @@ internal sealed class GdbSession : IDisposable
     private readonly Dictionary<int, Action<string, Dictionary<string, object>>> pending = new Dictionary<int, Action<string, Dictionary<string, object>>>();
     private readonly Dictionary<string, string> breakpointIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     private bool exited;
+    private bool utf8Input;
 
     public event Action<string> Output;
     public event Action<GdbFrame, string> Stopped;
@@ -49,7 +50,18 @@ internal sealed class GdbSession : IDisposable
             RedirectStandardError = true, WorkingDirectory = workingDir,
             StandardOutputEncoding = Toolchain.ConsoleEncoding, StandardErrorEncoding = Toolchain.ConsoleEncoding,
         };
-        psi.EnvironmentVariables["PATH"] = Path.GetDirectoryName(gdbPath) + ";" + Environment.GetEnvironmentVariable("PATH");
+        string bin = Path.GetDirectoryName(gdbPath), root = Path.GetDirectoryName(bin);
+        string path = bin + ";" + Environment.GetEnvironmentVariable("PATH");
+        // the bundled gdb carries its own Python in opt\
+        string python = root != null ? Path.Combine(root, "opt") : null;
+        if (python != null && Directory.Exists(Path.Combine(python, "lib")))
+        {
+            path = Path.Combine(python, "bin") + ";" + path;
+            psi.EnvironmentVariables["PYTHONHOME"] = python;
+            psi.EnvironmentVariables["PYTHONDONTWRITEBYTECODE"] = "1";   // keep the program folder as shipped
+        }
+        psi.EnvironmentVariables["PATH"] = path;
+        utf8Input = Toolchain.UsesUtf8(Path.Combine(bin, "g++.exe"));
         gdb = new Process { StartInfo = psi, EnableRaisingEvents = true };
         gdb.OutputDataReceived += (_, e) => { if (e.Data != null) Post(() => Handle(e.Data)); };
         gdb.ErrorDataReceived += (_, e) => { if (e.Data != null) Post(() => Emit(e.Data)); };
@@ -60,6 +72,7 @@ internal sealed class GdbSession : IDisposable
         Send("-gdb-set new-console on");
         Send("-gdb-set print pretty on");
         Send("-gdb-set charset UTF-8");
+        LoadStlPrinters(root);
         foreach (var bp in breakpoints) AddBreakpoint(bp.Key, bp.Value);
         if (!string.IsNullOrEmpty(programArgs)) Send("-exec-arguments " + programArgs);
         Send("-exec-run", (cls, r) => { if (cls == "error") Emit(L.T("Could not start: ", "无法启动：") + Get(r, "msg")); });
@@ -81,11 +94,28 @@ internal sealed class GdbSession : IDisposable
         if (callback != null) pending[token] = callback;
         try
         {
-            gdb.StandardInput.WriteLine(token.ToString(CultureInfo.InvariantCulture) + command);
-            gdb.StandardInput.Flush();
+            // source file names in the debug information are UTF-8 with a new GCC
+            var encoding = utf8Input ? new UTF8Encoding(false) : Toolchain.ConsoleEncoding;
+            byte[] line = encoding.GetBytes(token.ToString(CultureInfo.InvariantCulture) + command + "\n");
+            gdb.StandardInput.BaseStream.Write(line, 0, line.Length);
+            gdb.StandardInput.BaseStream.Flush();
         }
         catch (IOException) { }
         catch (InvalidOperationException) { }
+    }
+
+    // Shows std::vector, std::string, std::map ... by their contents.
+    private void LoadStlPrinters(string root)
+    {
+        string share = root != null ? Path.Combine(root, "share") : null;
+        if (share == null || !Directory.Exists(share)) return;
+        string dir = Directory.GetDirectories(share, "gcc-*").Select(d => Path.Combine(d, "python"))
+            .FirstOrDefault(d => Directory.Exists(Path.Combine(d, "libstdcxx")));
+        if (dir == null) return;
+        string script = "python import sys; sys.path.insert(0, '" + dir.Replace('\\', '/').Replace("'", "\\'") +
+                        "'); from libstdcxx.v6.printers import register_libstdcxx_printers; register_libstdcxx_printers(None)";
+        Send("-interpreter-exec console \"" + Escape(script) + "\"", (cls, r) => { });
+        Send("-enable-pretty-printing", (cls, r) => { });
     }
 
     public void Continue() { if (Paused) Send("-exec-continue"); }
@@ -122,8 +152,31 @@ internal sealed class GdbSession : IDisposable
             if (vars != null)
                 foreach (var v in vars.OfType<Dictionary<string, object>>())
                     list.Add(new GdbVar { Name = Get(v, "name") as string ?? "", Type = Get(v, "type") as string ?? "", Value = Get(v, "value") as string ?? "{...}" });
-            done(list);
+            Expand(list, done);
         });
+    }
+
+    // Arrays, strings and containers come without a value; ask for each one so the panel shows the contents.
+    private void Expand(List<GdbVar> list, Action<List<GdbVar>> done)
+    {
+        var composite = list.Where(v => v.Value == "{...}" && v.Name.Length > 0).Take(30).ToList();
+        if (composite.Count == 0) { done(list); return; }
+        int waiting = composite.Count;
+        foreach (var variable in composite)
+        {
+            var v = variable;
+            Send("-data-evaluate-expression \"" + Escape(v.Name) + "\"", (cls, r) =>
+            {
+                string value = cls == "done" ? Get(r, "value") as string : null;
+                // "{<std::...>" is the raw inside of a class, which tells a learner nothing
+                if (!string.IsNullOrEmpty(value) && !value.StartsWith("{<"))
+                    {
+                    value = Readable(value);
+                    v.Value = value.Length > 200 ? value.Substring(0, 200) + "…" : value;
+                }
+                if (--waiting == 0) done(list);
+            });
+        }
     }
 
     public void Frames(Action<List<GdbFrame>> done)
@@ -146,7 +199,19 @@ internal sealed class GdbSession : IDisposable
     public void Evaluate(string expression, Action<string> done)
     {
         Send("-data-evaluate-expression \"" + Escape(expression) + "\"", (cls, r) =>
-            done(cls == "done" ? (Get(r, "value") as string ?? "") : "<" + (Get(r, "msg") as string ?? "error") + ">"));
+            done(cls == "done" ? Readable(Get(r, "value") as string ?? "") : "<" + (Get(r, "msg") as string ?? "error") + ">"));
+    }
+
+    // Text the program holds in GBK arrives as \326\320...; put the characters back.
+    private static string Readable(string value)
+    {
+        return System.Text.RegularExpressions.Regex.Replace(value, @"(?:\\[2-3][0-7][0-7]){2,}", m =>
+        {
+            var bytes = new byte[m.Length / 4];
+            for (int i = 0; i < bytes.Length; i++) bytes[i] = Convert.ToByte(m.Value.Substring(i * 4 + 1, 3), 8);
+            try { return new UTF8Encoding(false, true).GetString(bytes); }
+            catch (DecoderFallbackException) { return Toolchain.ConsoleEncoding.GetString(bytes); }
+        });
     }
 
     public void Stop()

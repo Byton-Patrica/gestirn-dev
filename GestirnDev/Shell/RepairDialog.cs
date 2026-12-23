@@ -41,7 +41,7 @@ internal sealed class RepairDialog : DarkDialog
         track.Controls.Add(fill);
         track.Visible = false;
         Controls.Add(track);
-        status = AddLabel(L.T("Downloads about 85 MB from the project's GitHub releases.", "将从项目的 GitHub 发布页下载约 85 MB。"), pad, Ui.D(150), width, Theme.UiSmall, Theme.Muted);
+        status = AddLabel(L.T("Downloads about 170 MB from the project's GitHub releases.", "将从项目的 GitHub 发布页下载约 170 MB。"), pad, Ui.D(150), width, Theme.UiSmall, Theme.Muted);
         status.Height = Ui.D(40);
         status.AutoEllipsis = true;
 

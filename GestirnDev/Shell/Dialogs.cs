@@ -207,9 +207,10 @@ internal sealed class SettingsDialog : DarkDialog
         // ---- Compiler
         Page("compiler", "build", L.T("Compiler", "编译器"), L.T("Which g++ builds your code and with which options.", "用哪个 g++、以什么选项编译。"));
         BundleRow();
+        OldCompilerRow();
         Text2(L.T("g++ path", "g++ 路径"), settings.CompilerPath, L.T("Leave empty to detect automatically", "留空则自动检测"), v => settings.CompilerPath = v, true);
-        Choice(L.T("C++ standard", "C++ 标准"), new[] { L.T("Auto (newest supported)", "自动（编译器支持的最新）"), "C++11", "C++14", "C++17", "C++20" },
-            new[] { "auto", "c++11", "c++14", "c++17", "c++20" }, settings.Standard, v => settings.Standard = v);
+        Choice(L.T("C++ standard", "C++ 标准"), new[] { L.T("Auto (recommended)", "自动（推荐）"), "C++11", "C++14", "C++17", "C++20", "C++23" },
+            new[] { "auto", "c++11", "c++14", "c++17", "c++20", "c++23" }, settings.Standard, v => settings.Standard = v);
         Choice(L.T("Optimization", "优化级别"), new[] { L.T("None (best for debugging)", "无（便于调试）"), "-O1", "-O2", "-O3", "-Os" },
             new[] { "", "-O1", "-O2", "-O3", "-Os" }, settings.Optimization, v => settings.Optimization = v);
         Text2(L.T("Extra flags", "额外编译选项"), settings.ExtraFlags, "-Wall", v => settings.ExtraFlags = v, false);
@@ -451,6 +452,30 @@ internal sealed class SettingsDialog : DarkDialog
         {
             using (var dialog = new RepairDialog(CompilerBundle.Missing().Count)) dialog.ShowDialog(this);
             refresh();
+        };
+    }
+
+    // After an update from 0.62 or older the previous compiler is still on disk. It is only removed when asked.
+    private void OldCompilerRow()
+    {
+        if (!Directory.Exists(CompilerBundle.OldFolder) || !File.Exists(Path.Combine(CompilerBundle.Folder, "bin", "g++.exe"))) return;
+        var button = new PixelButton { Glyph = "close", Text = L.T("Delete", "删除"), Kind = ButtonKind.Secondary, Radius = 8, Height = Ui.D(30) };
+        button.Width = button.PreferredWidth();
+        Row(L.T("Old compiler (GCC 4.9.2)", "旧版编译器（GCC 4.9.2）"), L.T("No longer used; takes about 340 MB.", "已不再使用，约占 340 MB。"), button, button.Width);
+        button.Click += (_, _) =>
+        {
+            var answer = MessageBox.Show(this, string.Format(L.T("Delete this folder and everything in it?\n\n{0}\n\nLibraries you added to it yourself (for example graphics.h) are deleted too.",
+                    "要删除这个文件夹和里面的所有文件吗？\n\n{0}\n\n你自己放进去的库（比如 graphics.h）也会一起删掉。"), CompilerBundle.OldFolder),
+                L.T("Old compiler", "旧版编译器"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+            if (answer != DialogResult.Yes) return;
+            try
+            {
+                Directory.Delete(CompilerBundle.OldFolder, true);
+                button.Enabled = false;
+                button.Text = L.T("Deleted", "已删除");
+            }
+            catch (IOException ex) { MessageBox.Show(this, ex.Message); }
+            catch (UnauthorizedAccessException ex) { MessageBox.Show(this, ex.Message); }
         };
     }
 

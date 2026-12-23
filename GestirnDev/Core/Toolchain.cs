@@ -48,8 +48,9 @@ internal static class Toolchain
     public static string FindCompiler(string saved)
     {
         var candidates = new List<string>();
-        if (!string.IsNullOrEmpty(saved)) candidates.Add(saved);
-        candidates.Add(Path.Combine(AppDir, "MinGW64", "bin", "g++.exe"));
+        // a setting that points at the compiler of an older version means "the built-in one"
+        if (!string.IsNullOrEmpty(saved) && !saved.StartsWith(CompilerBundle.OldFolder + "\\", StringComparison.OrdinalIgnoreCase)) candidates.Add(saved);
+        candidates.Add(Path.Combine(CompilerBundle.Folder, "bin", "g++.exe"));
         foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
         {
             var d = dir.Trim().Trim('"');
@@ -102,7 +103,7 @@ internal static class Toolchain
     public static string DefaultStandard(string compiler)
     {
         int major = Major(Version(compiler));
-        if (major >= 11) return "c++20";
+        // GCC could do c++20, but c++17 is what courses and contests use, and it breaks less old code
         if (major >= 7) return "c++17";
         return "c++14";
     }
@@ -114,7 +115,32 @@ internal static class Toolchain
         return File.Exists(p) ? p : null;
     }
 
-    public static string FindGdb(string compiler) { return Sibling(compiler, "gdb.exe"); }
+    // In the bundled toolchain gdb.exe is only a launcher that splits arguments containing spaces
+    // ("D:\Gestirn dev\..."), so the real debugger is started directly.
+    public static string FindGdb(string compiler) { return Sibling(compiler, "gdborig.exe") ?? Sibling(compiler, "gdb.exe"); }
+
+    // GCC 13 and newer for Windows works in UTF-8 internally, whatever the system code page is.
+    public static bool UsesUtf8(string compiler) { return Major(Version(compiler)) >= 13; }
+
+    public static bool IsBundled(string compiler)
+    {
+        return !string.IsNullOrEmpty(compiler) && compiler.StartsWith(CompilerBundle.Folder + "\\", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // The bundled GCC links the C++ runtime as DLLs by default; a program that needs them next to it would
+    // not start outside the IDE, so its programs are always linked statically.
+    private static bool LinkStatic(BuildOptions o) { return o.StaticLink || IsBundled(o.Compiler); }
+
+    // gprof matches addresses against the file, so a new linker must not randomise where the program loads.
+    private static string ProfileLinkFlags(BuildOptions o) { return UsesUtf8(o.Compiler) ? " -pg -Wl,--disable-dynamicbase" : " -pg"; }
+
+    // Tool output as text: UTF-8 if it is valid UTF-8 (new GCC), otherwise the system code page (old GCC).
+    private static string Decode(string latin1)
+    {
+        byte[] bytes = Encoding.GetEncoding(28591).GetBytes(latin1);
+        try { return new UTF8Encoding(false, true).GetString(bytes); }
+        catch (DecoderFallbackException) { return ConsoleEncoding.GetString(bytes); }
+    }
 
     public static string FindAStyle(string compiler)
     {
@@ -202,7 +228,7 @@ internal static class Toolchain
         var psi = new ProcessStartInfo(exe, args)
         {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = stdin != null,
-            WorkingDirectory = cwd, StandardOutputEncoding = ConsoleEncoding, StandardErrorEncoding = ConsoleEncoding,
+            WorkingDirectory = cwd, StandardOutputEncoding = Encoding.GetEncoding(28591), StandardErrorEncoding = Encoding.GetEncoding(28591),
         };
         psi.EnvironmentVariables["PATH"] = Path.GetDirectoryName(exe) + ";" + Environment.GetEnvironmentVariable("PATH");
         // Messages are matched and translated from their English wording, so force it whatever the system language.
@@ -225,7 +251,7 @@ internal static class Toolchain
                 catch (IOException) { }
             }
             await Task.Run(() => p.WaitForExit());
-            return new ToolResult { ExitCode = p.ExitCode, Output = (await o) + (await e) };
+            return new ToolResult { ExitCode = p.ExitCode, Output = Decode((await o) + (await e)) };
         }
     }
 
@@ -251,7 +277,7 @@ internal static class Toolchain
         string exe = Path.Combine(dir, Path.GetFileNameWithoutExtension(source) + ".exe");
         outcome.ExePath = exe;
         if (!TryDelete(exe, outcome)) return outcome;
-        string args = CompileFlags(source, o) + Quote(Path.GetFileName(source)) + " -o " + Quote(Path.GetFileName(exe)) + (o.StaticLink ? " -static" : "") + (o.Profile ? " -pg" : "");
+        string args = CompileFlags(source, o) + Quote(Path.GetFileName(source)) + " -o " + Quote(Path.GetFileName(exe)) + (LinkStatic(o) ? " -static" : "") + (o.Profile ? ProfileLinkFlags(o) : "");
         outcome.Log.AppendLine(Path.GetFileName(CompilerFor(source, o.Compiler)) + " " + args);
         var r = await RunTool(CompilerFor(source, o.Compiler), args, dir, started);
         outcome.Log.Append(r.Output);
@@ -294,7 +320,7 @@ internal static class Toolchain
         string exe = Path.Combine(temp, "trial.exe");
         outcome.ExePath = exe;
         outcome.TempDir = temp;
-        string args = "-x " + (IsC(name) ? "c" : "c++") + " " + CompileFlags(name, o, text) + "-I " + Quote(workDir) + " - -o " + Quote(exe) + (o.StaticLink ? " -static" : "");
+        string args = "-x " + (IsC(name) ? "c" : "c++") + " " + CompileFlags(name, o, text) + "-I " + Quote(workDir) + " - -o " + Quote(exe) + (LinkStatic(o) ? " -static" : "");
         string source = "#line 1 \"" + name.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"\n" + text;
         outcome.Log.AppendLine(Path.GetFileName(CompilerFor(name, o.Compiler)) + " " + args);
         var r = await RunTool(CompilerFor(name, o.Compiler), args, workDir, started, source);
@@ -387,7 +413,10 @@ internal static class Toolchain
                 if (string.Equals(Path.GetExtension(src), ".rc", StringComparison.OrdinalIgnoreCase))
                 {
                     tool = Sibling(o.Compiler, "windres.exe") ?? "windres.exe";
-                    args = "-i " + Quote(src) + " --input-format=rc -o " + Quote(obj) + " -O coff";
+                    // windres hands its input to the preprocessor without keeping a full path with spaces
+                    // together, so give it the path relative to the project folder
+                    string input = src.StartsWith(dir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) ? src.Substring(dir.TrimEnd('\\').Length + 1) : src;
+                    args = "--use-temp-file -i " + Quote(input) + " --input-format=rc -o " + Quote(obj) + " -O coff";
                 }
                 else
                 {
@@ -446,8 +475,8 @@ internal static class Toolchain
             if (project.Type == DevProject.TypeGui) la.Append("-mwindows ");
             if (project.Type == DevProject.TypeDll) la.Append("-shared ");
             if (o.Debug) la.Append("-g ");
-            if (o.Profile) la.Append("-pg ");
-            if (o.StaticLink) la.Append("-static ");
+            if (o.Profile) la.Append(ProfileLinkFlags(o).TrimStart() + " ");
+            if (LinkStatic(o)) la.Append("-static ");
             la.Append(project.LinkerFlags).Append(' ').Append(project.Libs);
             log(Path.GetFileName(linker) + " -o " + Path.GetFileName(exe));
             link = await RunTool(linker, la.ToString(), dir, started);
@@ -481,6 +510,7 @@ internal static class Toolchain
         else
             psi = new ProcessStartInfo("cmd.exe", "/c \"" + Quote(exe) + " " + (args ?? "") + " & echo. & pause\"");
         psi.UseShellExecute = false;
+        psi.EnvironmentVariables["PATH"] = Environment.GetEnvironmentVariable("PATH") + ";" + Path.Combine(CompilerBundle.Folder, "bin");
         psi.WorkingDirectory = string.IsNullOrEmpty(workingDir) ? Path.GetDirectoryName(exe) : workingDir;
         if (!string.IsNullOrEmpty(note)) psi.EnvironmentVariables["GESTIRN_NOTE"] = note;
         return Process.Start(psi);
@@ -494,10 +524,22 @@ internal static class Toolchain
     // Linker messages: "C:\Temp\cc1.o:main.cpp:(.text+0x13): undefined reference to `f(int)'" (the object file name carries a colon).
     private static readonly Regex LinkLine = new Regex(@"^(?<pre>.+?):\((?<sect>\.[^)]*)\):\s*(?<msg>.+)$", RegexOptions.Compiled);
     // With debug information the linker gives a line number: "main.cpp:12: undefined reference to `f(int)'".
-    private static readonly Regex LinkLineNo = new Regex(@"^(?<file>[^:\r\n]+(?::[\\/][^:\r\n]*)?):(?<line>\d+):\s*(?<msg>(?:undefined reference|multiple definition|relocation truncated).*)$", RegexOptions.Compiled);
+    private static readonly Regex LinkLineNo = new Regex(@"^(?<file>[^:\r\n]+(?::[\\/][^:\r\n]*)?):(?<line>\d+):\s*(?:\(\.[^)]*\):\s*)?(?<msg>(?:undefined reference|multiple definition|relocation truncated).*)$", RegexOptions.Compiled);
     // "ld.exe: cannot find -lfoo", "g++.exe: error: x.cpp: No such file or directory", "cc1plus.exe: warning: ..."
     private static readonly Regex Generic = new Regex(@"^(?:.*[\\/])?(?<tool>collect2|ld|g\+\+|gcc|cc1plus|cc1|windres|ar|as|dlltool|cpp)(?:\.exe)?:\s*(?:(?<kind>fatal error|error|warning):\s*)?(?<msg>.+)$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-    private static readonly Regex StrayByte = new Regex(@"^stray '\\\d+' in program", RegexOptions.Compiled);
+    private static readonly Regex StrayByte = new Regex(@"^stray '\\\d+' in program|^extended character .+ is not valid in an identifier", RegexOptions.Compiled);
+    // GCC writes non-ASCII characters in messages as \U0000ff1b; show the character itself.
+    private static readonly Regex Escaped = new Regex(@"\\U([0-9a-fA-F]{8})", RegexOptions.Compiled);
+    private static readonly Regex DidYouMean = new Regex(@"did you mean '(.+?)'\?", RegexOptions.Compiled);
+
+    private static string Unescape(string s)
+    {
+        return Escaped.Replace(s, m =>
+        {
+            int code = int.Parse(m.Groups[1].Value, NumberStyles.HexNumber);
+            return code <= 0x10FFFF && (code < 0xD800 || code > 0xDFFF) ? char.ConvertFromUtf32(code) : m.Value;
+        });
+    }
 
     public static List<Diagnostic> ParseDiagnostics(string output, string baseDir)
     {
@@ -598,6 +640,7 @@ internal static class Toolchain
         var strayLines = new HashSet<string>();
         foreach (var d in list)
         {
+            d.Message = Unescape(d.Message);
             string key = d.File + "|" + d.Line + "|" + d.Col + "|" + d.Severity + "|" + d.Message;
             if (!seen.Add(key)) continue;
             if (d.Severity == Severity.Error && d.Line >= 0 && StrayByte.IsMatch(d.Message))
@@ -629,6 +672,9 @@ internal static class Toolchain
                 }
             }
             Hints.Apply(d, ctx);
+            var guess = DidYouMean.Match(d.Message);
+            if (guess.Success)
+                d.Hint = (string.IsNullOrEmpty(d.Hint) ? "" : d.Hint + " ") + string.Format(L.T("The compiler thinks you meant {0}.", "编译器猜你想写的是 {0}。"), guess.Groups[1].Value);
             if (d.Cascade && d.Plain != null)
                 d.Plain = L.T("(Probably caused by the error above) ", "（多半是上面那个错误连带出来的）") + d.Plain;
         }

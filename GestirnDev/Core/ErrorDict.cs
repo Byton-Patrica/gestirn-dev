@@ -12,6 +12,7 @@ internal static partial class Hints
 {
     private static void AddBatches()
     {
+        AddBatchSix();
         AddBatchFive();
         AddSyntaxRules();
         AddNameRules();

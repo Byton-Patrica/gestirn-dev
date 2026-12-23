@@ -2,7 +2,7 @@
 #   tools\errcov\run.ps1 [-Compiler <folder with g++.exe>]
 # Compiles ~220 typical beginner mistakes, feeds the real compiler output through Gestirn dev's parser and
 # dictionary, prints what is left untranslated and fails when fewer than 95% of the errors have a hand-written reading.
-param([string]$Compiler = "$PSScriptRoot\..\..\dist\Gestirn-dev\MinGW64\bin")
+param([string]$Compiler = "$PSScriptRoot\..\..\dist\Gestirn-dev\MinGW16\bin")
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path "$PSScriptRoot\..\.."
 $fw = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'

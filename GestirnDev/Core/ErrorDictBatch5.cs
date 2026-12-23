@@ -24,6 +24,9 @@ internal static partial class Hints
         R(@"^(?:variable|aggregate) '(?:std::)?((?:i|o)?(?:f|string)stream) (\w+)' (?:has initializer but incomplete type|has incomplete type and cannot be defined)", "variable 'std::ifstream in' has initializer but incomplete type",
           "The type {1} isn't fully known (used for {2}): the header that defines it isn't included.", "类型 {1}（用于 {2}）编译器还不完全认识：定义它的头文件没有包含。",
           "ifstream / ofstream / fstream need #include <fstream>; stringstream needs #include <sstream>.", "ifstream / ofstream / fstream 需要 #include <fstream>；stringstream 需要 #include <sstream>。");
+        R(@"^aggregate '(.+)' has incomplete type and cannot be defined", "aggregate 'std::array<int, 3> a' has incomplete type and cannot be defined",
+          "The type of '{1}' is not fully known: the header that defines it isn't included.", "'{1}' 的类型不完整：定义它的头文件没有包含。",
+          "Include its header, e.g. #include <array> for std::array.", "包含对应的头文件，比如 std::array 需要 #include <array>。");
         R(@"^operation on '(.+)' may be undefined", "operation on 'i' may be undefined [-Wsequence-point]",
           "{1} is changed and used in the same expression, so the result is unpredictable.", "{1} 在同一个表达式里既被修改又被使用，结果不可预料。",
           "Split it into separate statements, e.g. i++; and then use i.", "拆成几条语句，比如先 i++;，再使用 i。");

@@ -105,7 +105,12 @@ internal static partial class Hints
         C(@"^no match for 'operator<<' \(operand types are '(.+?)' and '(.+?)'\)", (m, ctx) =>
         {
             string stream = m.Groups[1].Value, type = m.Groups[2].Value;
-            bool output = stream.Contains("ostream") || stream.Contains("cout");
+            if (stream.Contains("istream"))
+                return new[]
+                {
+                    "Reading uses >>, not <<.", "读入要用 >>，这里写成了 <<。",
+                    "Write cin >> x; (<< is for cout).", "写成 cin >> x;（<< 是给 cout 输出用的）。",
+                };
             return new[]
             {
                 "'" + type + "' can't be printed with << directly.", "'" + type + "' 不能直接用 << 输出。",
@@ -165,7 +170,7 @@ internal static partial class Hints
           "Use a value of the right type. A string like \"5\" becomes a number with stoi(\"5\").", "使用类型正确的值。像 \"5\" 这样的文字，可以用 stoi(\"5\") 变成数字。");
         R(@"^conversion from '(.+?)' to non-scalar type '(.+?)' requested", "conversion from 'int' to non-scalar type 'std::vector<int>' requested",
           "A {1} can't be used to create a {2} this way.", "不能这样用 {1} 去创建 {2}。",
-          "Use the constructor form: vector<int> v(5); (5 elements) or vector<int> v = {5};", "用构造的写法：vector<int> v(5);（5 个元素）或 vector<int> v = {5};");
+          "Numbers to text: to_string(n). One character: string s(1, c);. A vector of 5 elements: vector<int> v(5);", "数字转文字用 to_string(n)；单个字符写 string s(1, c);；要 5 个元素的 vector 写 vector<int> v(5);");
         R(@"^invalid (?:static_cast|cast|reinterpret_cast|const_cast|dynamic_cast) from type '(.+?)' to type '(.+?)'", "invalid static_cast from type 'int' to type 'P'",
           "A {1} can't be cast to a {2}.", "不能把 {1} 强制转换成 {2}。",
           "These types are unrelated. Convert by calling a constructor or writing a conversion function.", "这两种类型没有关系。请通过构造函数或自己写转换函数来转换。");

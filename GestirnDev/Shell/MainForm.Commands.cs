@@ -163,6 +163,7 @@ internal sealed partial class MainForm
         var viewProfile = C("view.profile", "Profile Results", "性能分析结果", Keys.None, () => ShowPanel("profile"), "profile");
         var aiFix = C("build.aifix", "AI Fix Errors (experimental)", "AI 纠错（实验性）", Keys.None, AiFixNow, "spark");
         var trial = C("build.trial", "Trial Run (unsaved code)", "试运行（不保存文件）", Keys.Shift | Keys.F11, TrialRun, "bolt");
+        var sampleTests = C("build.samples", "Sample Testing...", "样例测试...", Keys.Control | Keys.T, OpenSampleTests, "test");
         var syntax = C("build.syntax", "Syntax Check", "语法检查", Keys.Control | Keys.F9, SyntaxCheck, "check");
         var progArgs = C("build.args", "Program Arguments...", "程序运行参数...", Keys.None, SetProgramArguments, "term");
         var projNew = C("project.newFile", "New File in Project...", "在项目中新建文件...", Keys.None, NewFileInProject, "new");
@@ -207,7 +208,7 @@ internal sealed partial class MainForm
         menu.Items.Add(MenuOf("Insert", "插入", insDate, insHeader, insGuard, null, insMain, insClass));
         menu.Items.Add(MenuOf("View", "视图", commandPalette, quickOpen, null, viewExplorer, viewSearch, viewOutline, viewDebug, null, toggleSide, togglePanel, viewProblems, viewOutput, viewTerminal, viewProfile, null, themeCmd, animCmd, null, zoomIn, zoomOut, zoomReset));
         menu.Items.Add(MenuOf("Project", "项目", newProject, openProject, null, projNew, projAdd, projRemove, null, projOptions, closeFolder));
-        menu.Items.Add(MenuOf("Build", "编译", compile, run, compileRun, trial, rebuild, syntax, stop, null, profileCmd, viewProfile, aiFix, null, progArgs, buildSettings));
+        menu.Items.Add(MenuOf("Build", "编译", compile, run, compileRun, trial, sampleTests, rebuild, syntax, stop, null, profileCmd, viewProfile, aiFix, null, progArgs, buildSettings));
         menu.Items.Add(MenuOf("Debug", "调试", debugStart, stepOver, stepInto, stepOut, debugStop, null, toggleBp, addWatch, clearBps));
         menu.Items.Add(MenuOf("Terminal", "终端", newTerm, viewTerminal, null, termSide, termPanel));
         menu.Items.Add(MenuOf("Tools", "工具", openSettings, format, openTerminal, null, openScratch, openData));
@@ -475,24 +476,29 @@ internal sealed partial class MainForm
         return true;
     }
 
-    private async void Compile(bool run, bool rebuild, bool debug, bool profile = false)
+    private async void Compile(bool run, bool rebuild, bool debug, bool profile = false,
+                               Action<string> then = null, DevProject thenProject = null, string thenSource = null)
     {
-        if (building) { status.Message = L.T("A build is already running", "正在编译中"); status.Invalidate(); return; }
-        DevProject target;
-        string source;
-        if (!ResolveTarget(out target, out source)) return;
+        // "then" (sample testing) builds a given target and gets the program's path, or null on failure
+        if (building) { status.Message = L.T("A build is already running", "正在编译中"); status.Invalidate(); if (then != null) then(null); return; }
+        DevProject target = thenProject;
+        string source = thenSource;
+        if (then == null && !ResolveTarget(out target, out source)) return;
         SaveAllQuiet();
         string compiler = Toolchain.FindCompiler(settings.CompilerPath);
         if (compiler == null)
         {
             RepairCompiler();
+            if (then != null) then(null);
             return;
         }
         if (gdb != null && gdb.Alive) gdb.Stop();
 
+        string built = null;
         building = true;
         stopRequested = false;
         var button = debug ? debugBtn : run ? runBtn : buildBtn;
+        bool quietly = !run && !debug && !profile && then == null;
         button.Busy = true;
         status.Busy = true;
         topBar.Busy = true;
@@ -530,10 +536,11 @@ internal sealed partial class MainForm
                 status.Flash(Theme.Lime);
                 var burstFrom = button.Visible ? button : runBtn;
                 topBar.Burst(new Point(burstFrom.Left + burstFrom.Width / 2, burstFrom.Top + burstFrom.Height / 2));
-                if (warnings > 0 && !run && !debug && !profile)
+                if (warnings > 0 && quietly)
                     toasts.Show(L.T("Built with warnings", "编译成功，但有警告"), string.Format(L.T("{0} warnings — see Problems.", "{0} 个警告，详见“问题”面板。"), warnings), ToastKind.Warning);
-                else if (!run && !debug && !profile)
+                else if (quietly)
                     toasts.Show(L.T("Build succeeded", "编译成功"), Path.GetFileName(result.ExePath) + "  ·  " + secs + "s", ToastKind.Success, 2200);
+                built = result.ExePath;
                 if (profile) StartProfiling(result.ExePath, compiler);
                 else if (debug) StartDebugging(result.ExePath, target != null ? target.Directory : Path.GetDirectoryName(source));
                 else if (run) Launch(result.ExePath, !triumph);
@@ -567,7 +574,42 @@ internal sealed partial class MainForm
             status.Busy = false;
             topBar.Busy = false;
             status.Invalidate();
+            if (then != null) then(built);
         }
+    }
+
+    private SampleTestWindow samples;
+
+    private void OpenSampleTests()
+    {
+        DevProject target;
+        string source;
+        if (!ResolveTarget(out target, out source)) return;
+        if (target != null && target.Type != DevProject.TypeConsole)
+        {
+            toasts.Show(L.T("Console programs only", "只支持控制台程序"), L.T("Sample testing feeds input to a console program.", "样例测试是给控制台程序喂输入、比对输出。"), ToastKind.Info);
+            return;
+        }
+        string key = target != null ? target.FilePath : source;
+        if (samples != null && !samples.IsDisposed)
+        {
+            if (samples.Key == key) { samples.Activate(); return; }
+            samples.Close();
+        }
+        samples = new SampleTestWindow(key, target != null ? target.Name : Path.GetFileName(source))
+        {
+            Icon = Icon,
+            Arguments = settings.ProgramArgs,
+            WorkingDirectory = target != null ? target.Directory : Path.GetDirectoryName(source),
+            InputEncoding = settings.ExecCharset == "utf8" ? new System.Text.UTF8Encoding(false) : Toolchain.ConsoleEncoding,
+        };
+        samples.Build = () =>
+        {
+            var done = new System.Threading.Tasks.TaskCompletionSource<string>();
+            Compile(false, false, false, false, done.SetResult, target, source);
+            return done.Task;
+        };
+        samples.Show(this);
     }
 
     private void RunLast()

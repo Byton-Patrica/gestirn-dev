@@ -617,9 +617,13 @@ internal static partial class Hints
 
     // ------------------------------------------------------------------ lookup
 
+    // "'std::string' {aka 'std::__cxx11::basic_string<char>'}": the long spelling only confuses the rules and the reader
+    private static readonly Regex Aka = new Regex(@" \{aka '[^{}]*'\}", RegexOptions.Compiled);
+
     private static string Normalize(string message)
     {
-        return (message ?? "").Replace('‘', '\'').Replace('’', '\'').Replace('`', '\'').Replace('“', '"').Replace('”', '"').Trim();
+        string m = (message ?? "").Replace('‘', '\'').Replace('’', '\'').Replace('`', '\'').Replace('“', '"').Replace('”', '"').Trim();
+        return Aka.Replace(m, "");
     }
 
     private static string Fill(string template, Match m)

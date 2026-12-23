@@ -29,6 +29,7 @@ internal sealed partial class MainForm
         Theme.Remap(this, before);
         Native.StyleWindow(this);
         terminal.ApplyTheme();
+        if (samples != null && !samples.IsDisposed) { Theme.Remap(samples, before); Native.StyleWindow(samples); }
         foreach (var d in docs) { d.Editor.BackColor = Theme.EditorBg; d.Editor.Invalidate(); }
         Invalidate(true);
     }
