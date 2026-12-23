@@ -1,11 +1,11 @@
-// make sure to link to the libraries libd3d9.a and libd3dx9_43.a
-// - copy the two files from the lib directory of your compiler
-// - open project options >> parameters and add both using "Add Library or Object"
+// Draws two spinning triangles with Direct3D 9. It links with -ld3d9 (already set in the project)
+// and needs nothing beyond what Windows ships with.
 
 #include <windows.h>
 #include <windowsx.h>
 #include <d3d9.h>
-#include <d3dx9.h>
+#include <math.h>
+#include <string.h>
 
 // Defines
 struct CUSTOMVERTEX {
@@ -20,6 +20,80 @@ struct CUSTOMVERTEX {
 LPDIRECT3D9 d3d;								// the pointer to our Direct3D interface
 LPDIRECT3DDEVICE9 d3ddev;						// the pointer to the device class
 LPDIRECT3DVERTEXBUFFER9 vertexbuffer = NULL;	// the pointer to the vertex buffer
+
+// ---- the matrices a 3D scene needs (left-handed, as Direct3D expects) ----
+D3DMATRIX identity() {
+	D3DMATRIX m;
+	memset(&m, 0, sizeof(m));
+	m._11 = m._22 = m._33 = m._44 = 1.0f;
+	return m;
+}
+
+D3DMATRIX translation(float x, float y, float z) {
+	D3DMATRIX m = identity();
+	m._41 = x;
+	m._42 = y;
+	m._43 = z;
+	return m;
+}
+
+D3DMATRIX rotationY(float angle) {
+	D3DMATRIX m = identity();
+	m._11 = m._33 = cosf(angle);
+	m._31 = sinf(angle);
+	m._13 = -m._31;
+	return m;
+}
+
+// first a, then b
+D3DMATRIX multiply(const D3DMATRIX &a, const D3DMATRIX &b) {
+	D3DMATRIX r;
+	for (int i = 0; i < 4; i++)
+		for (int j = 0; j < 4; j++)
+			r.m[i][j] = a.m[i][0] * b.m[0][j] + a.m[i][1] * b.m[1][j] + a.m[i][2] * b.m[2][j] + a.m[i][3] * b.m[3][j];
+	return r;
+}
+
+D3DVECTOR normalize(D3DVECTOR v) {
+	float length = sqrtf(v.x * v.x + v.y * v.y + v.z * v.z);
+	D3DVECTOR r = { v.x / length, v.y / length, v.z / length };
+	return r;
+}
+
+D3DVECTOR cross(D3DVECTOR a, D3DVECTOR b) {
+	D3DVECTOR r = { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x };
+	return r;
+}
+
+float dot(D3DVECTOR a, D3DVECTOR b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+
+// a camera standing at eye, looking at target
+D3DMATRIX lookAt(D3DVECTOR eye, D3DVECTOR target, D3DVECTOR up) {
+	D3DVECTOR forward = { target.x - eye.x, target.y - eye.y, target.z - eye.z };
+	D3DVECTOR z = normalize(forward);
+	D3DVECTOR x = normalize(cross(up, z));
+	D3DVECTOR y = cross(z, x);
+	D3DMATRIX m = identity();
+	m._11 = x.x; m._12 = y.x; m._13 = z.x;
+	m._21 = x.y; m._22 = y.y; m._23 = z.y;
+	m._31 = x.z; m._32 = y.z; m._33 = z.z;
+	m._41 = -dot(x, eye);
+	m._42 = -dot(y, eye);
+	m._43 = -dot(z, eye);
+	return m;
+}
+
+// fov is the vertical field of view in radians
+D3DMATRIX perspective(float fov, float aspect, float nearPlane, float farPlane) {
+	D3DMATRIX m;
+	memset(&m, 0, sizeof(m));
+	m._22 = 1.0f / tanf(fov / 2.0f);
+	m._11 = m._22 / aspect;
+	m._33 = farPlane / (farPlane - nearPlane);
+	m._34 = 1.0f;
+	m._43 = -nearPlane * m._33;
+	return m;
+}
 
 // this is the function that puts the 3D models into video RAM
 void init_graphics() {
@@ -83,46 +157,36 @@ void render_frame() {
     d3ddev->SetFVF(CUSTOMFVF);
 
     // set the view transform
-    D3DXMATRIX matView;    // the view transform matrix
-    D3DXVECTOR3 camPos(0.0f, 0.0f, 15.0f);
-    D3DXVECTOR3 lookAt(0.0f, 0.0f, 0.0f);
-    D3DXVECTOR3 up(0.0f, 1.0f, 0.0f);
-    
-    D3DXMatrixLookAtLH(&matView,
-                       &camPos,		// the camera position
-                       &lookAt,		// the look-at position
-                       &up);		// the up direction
+    D3DVECTOR camPos = { 0.0f, 0.0f, 15.0f };	// the camera position
+    D3DVECTOR target = { 0.0f, 0.0f, 0.0f };	// the look-at position
+    D3DVECTOR up     = { 0.0f, 1.0f, 0.0f };	// the up direction
+    D3DMATRIX matView = lookAt(camPos, target, up);
     d3ddev->SetTransform(D3DTS_VIEW, &matView);
 
     // set the projection transform
-    D3DXMATRIX matProjection;    // the projection transform matrix
-    D3DXMatrixPerspectiveFovLH(&matProjection,
-                               D3DXToRadian(45),			// the vertical field of view
-                               800.0f/600.0f,			// aspect ratio
-                               1.0f,						// the near view-plane
-                               100.0f);						// the far view-plane
+    D3DMATRIX matProjection = perspective(45.0f * 3.14159265f / 180.0f,	// the vertical field of view
+                                          800.0f / 600.0f,				// aspect ratio
+                                          1.0f,							// the near view-plane
+                                          100.0f);						// the far view-plane
     d3ddev->SetTransform(D3DTS_PROJECTION, &matProjection);
 
     // select the vertex buffer to display
     d3ddev->SetStreamSource(0, vertexbuffer, 0, sizeof(CUSTOMVERTEX));
 
-    D3DXMATRIX matTranslateA;    // a matrix to store the translation for triangle A
-    D3DXMATRIX matTranslateB;    // a matrix to store the translation for triangle B
-    D3DXMATRIX matRotateY;    // a matrix to store the rotation for each triangle
     static float index = 0.0f; index+=0.05f; // an ever-increasing float value
 
-    // build MULTIPLE matrices to translate the model and one to rotate
-    D3DXMatrixTranslation(&matTranslateA, 0.0f, 0.0f, 2.0f);
-    D3DXMatrixTranslation(&matTranslateB, 0.0f, 0.0f, -2.0f);
-    D3DXMatrixRotationY(&matRotateY, index);    // the front side
+    // two matrices to move the triangles apart and one to rotate them
+    D3DMATRIX matTranslateA = translation(0.0f, 0.0f, 2.0f);
+    D3DMATRIX matTranslateB = translation(0.0f, 0.0f, -2.0f);
+    D3DMATRIX matRotateY = rotationY(index);
 
     // tell Direct3D about each world transform, and then draw another triangle
-    D3DMATRIX matTemp(matTranslateA * matRotateY);
-    d3ddev->SetTransform(D3DTS_WORLD, &matTemp);
+    D3DMATRIX matWorld = multiply(matTranslateA, matRotateY);
+    d3ddev->SetTransform(D3DTS_WORLD, &matWorld);
     d3ddev->DrawPrimitive(D3DPT_TRIANGLELIST, 0, 1);
 
-	matTemp = matTranslateB * matRotateY;
-    d3ddev->SetTransform(D3DTS_WORLD, &matTemp);
+    matWorld = multiply(matTranslateB, matRotateY);
+    d3ddev->SetTransform(D3DTS_WORLD, &matWorld);
     d3ddev->DrawPrimitive(D3DPT_TRIANGLELIST, 0, 1);
 
     d3ddev->EndScene();
@@ -142,7 +206,7 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lPara
 	switch(message) {
 		case WM_DESTROY: {
 			PostQuitMessage(0);
-			break;
+			return 0;
 		}
 		default:
 			return DefWindowProc (hWnd, message, wParam, lParam);
@@ -155,6 +219,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     WNDCLASSEX wc;
     MSG msg;
 
+    memset(&msg,0,sizeof(msg));
     memset(&wc,0,sizeof(wc));
 	wc.cbSize		 = sizeof(WNDCLASSEX);
 	wc.lpfnWndProc	 = WindowProc;

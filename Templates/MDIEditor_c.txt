@@ -23,7 +23,7 @@ BOOL LoadFile(HWND hEdit, LPSTR pszFileName) {
 		dwFileSize = GetFileSize(hFile, NULL);
 		if(dwFileSize != 0xFFFFFFFF) {
 			LPSTR pszFileText;
-			pszFileText = LPSTR(GlobalAlloc(GPTR, dwFileSize + 1));
+			pszFileText = (LPSTR)GlobalAlloc(GPTR, dwFileSize + 1);
 			if(pszFileText != NULL) {
 				DWORD dwRead;
 				if(ReadFile(hFile, pszFileText, dwFileSize, &dwRead, NULL)) {
@@ -50,7 +50,7 @@ BOOL SaveFile(HWND hEdit, LPSTR pszFileName) {
 		dwTextLength = GetWindowTextLength(hEdit);
 		if(dwTextLength > 0) {// No need to bother if there's no text.	
 			LPSTR pszText;
-			pszText = LPSTR(GlobalAlloc(GPTR, dwTextLength + 1));
+			pszText = (LPSTR)GlobalAlloc(GPTR, dwTextLength + 1);
 			if(pszText != NULL) {
 				if(GetWindowText(hEdit, pszText, dwTextLength + 1)) {
 					DWORD dwWritten;

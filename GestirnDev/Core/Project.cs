@@ -347,9 +347,21 @@ internal static class Templates
             string full = Path.Combine(folder, fileName);
             if (!File.Exists(full)) File.WriteAllText(full, UnitText(t, u, cpp).Replace("\t", "    "), new UTF8Encoding(false));
             p.AddUnit(full);
+            if (full.EndsWith(".rc", StringComparison.OrdinalIgnoreCase)) CopyResources(t, full, folder);
         }
         p.Save();
         return p;
+    }
+
+    // Pictures and icons the resource script names, when the template ships them.
+    private static void CopyResources(ProjectTemplate t, string script, string folder)
+    {
+        if (t.Directory == null) return;
+        foreach (Match m in Regex.Matches(File.ReadAllText(script), @"""([\w\-. ]+\.(?:bmp|ico|cur|wav))""", RegexOptions.IgnoreCase))
+        {
+            string source = Path.Combine(t.Directory, m.Groups[1].Value), target = Path.Combine(folder, m.Groups[1].Value);
+            if (File.Exists(source) && !File.Exists(target)) File.Copy(source, target);
+        }
     }
 }
 

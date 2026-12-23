@@ -6,9 +6,9 @@ Description=A C++ multithreading example
 Category=Console
 
 [Unit0]
-CName=main.c
+CName=main.cpp
 CppName=main.cpp
-C=StdThread_c.txt
+C=StdThread_cpp.txt
 Cpp=StdThread_cpp.txt
 
 [Project]
